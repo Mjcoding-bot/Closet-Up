@@ -54,6 +54,12 @@ export function OutfitCanvasPreview({
           const cardH = cardW * (isCompact ? 0.92 : 1.24);
           const left = layer.x * size.width - cardW / 2;
           const top = layer.y * size.height - cardH / 2;
+          const cardBg = layer.cardColor ?? colors.surfaceContainer;
+          const hasCustomCardColor =
+            Boolean(layer.cardColor) && layer.cardColor !== '#FFFFFF';
+          const imgUri = hasCustomCardColor
+            ? (item.transparentCutoutUri ?? item.imageUri)
+            : item.imageUri;
 
           return (
             <View
@@ -66,14 +72,15 @@ export function OutfitCanvasPreview({
                   left,
                   top,
                   zIndex: layer.zIndex,
+                  backgroundColor: cardBg,
                   transform: [{ rotate: `${layer.rotation}deg` }],
                 },
               ]}
             >
               <Image
-                source={{ uri: item.imageUri }}
+                source={{ uri: imgUri }}
                 style={styles.layerImage}
-                contentFit="cover"
+                contentFit={hasCustomCardColor ? 'contain' : 'cover'}
               />
             </View>
           );

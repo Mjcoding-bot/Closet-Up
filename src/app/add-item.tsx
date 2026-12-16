@@ -27,6 +27,10 @@ import {
 } from '@/utils/backgroundRemoval';
 import { detectDominantGarmentColor } from '@/utils/colorDetection';
 import {
+  detectGarmentFromCutout,
+  detectGarmentFromName,
+} from '@/utils/garmentDetection';
+import {
   CABINET_SECTION_META,
   CabinetSection,
   CLOTHING_CATEGORIES,
@@ -47,6 +51,8 @@ interface QueuedGarmentDraft {
   name: string;
   category: ClothingCategory;
   cabinetSection: CabinetSection;
+  hasManualPlacement?: boolean;
+  autoDetectedRail?: boolean;
   primaryColor: string;
   detectedColorHex?: string;
   isDetectingColor?: boolean;
@@ -170,6 +176,26 @@ export default function AddClothingScreen() {
       })
     );
 
+    if (transparentResult.removed) {
+      const detectedGarment = await detectGarmentFromCutout(
+        transparentResult.uri
+      );
+      if (detectedGarment) {
+        setQueue((prev) =>
+          prev.map((entry) =>
+            entry.draftId === draftId && !entry.hasManualPlacement
+              ? {
+                  ...entry,
+                  category: detectedGarment.category,
+                  cabinetSection: detectedGarment.cabinetSection,
+                  autoDetectedRail: true,
+                }
+              : entry
+          )
+        );
+      }
+    }
+
     if (studioResult.removed) {
       const detected = await detectDominantGarmentColor(studioResult.uri);
       if (detected) {
@@ -239,14 +265,28 @@ export default function AddClothingScreen() {
           // Always prepare a cached transparent cutout for Mannequin Preview
           // even when wardrobe thumbnails keep their original photo background.
           void generateTransparentCutout(draft.originalImageUri).then(
-            (transparentResult) => {
+            async (transparentResult) => {
               if (!transparentResult.removed) return;
+              const detectedGarment = await detectGarmentFromCutout(
+                transparentResult.uri
+              );
               setQueue((prev) =>
-                prev.map((entry) =>
-                  entry.draftId === draft.draftId
-                    ? { ...entry, transparentCutoutUri: transparentResult.uri }
-                    : entry
-                )
+                prev.map((entry) => {
+                  if (entry.draftId !== draft.draftId) return entry;
+                  const shouldApplyDetection =
+                    Boolean(detectedGarment) && !entry.hasManualPlacement;
+                  return {
+                    ...entry,
+                    transparentCutoutUri: transparentResult.uri,
+                    ...(shouldApplyDetection && detectedGarment
+                      ? {
+                          category: detectedGarment.category,
+                          cabinetSection: detectedGarment.cabinetSection,
+                          autoDetectedRail: true,
+                        }
+                      : {}),
+                  };
+                })
               );
             }
           );
@@ -798,9 +838,21 @@ export default function AddClothingScreen() {
                   value={activeDraft.name}
                   onChangeText={(text) => {
                     if (nameError && text.trim()) setNameError(null);
-                    updateActiveDraft({ name: text });
+                    const nameMatch = !activeDraft.hasManualPlacement
+                      ? detectGarmentFromName(text)
+                      : null;
+                    updateActiveDraft({
+                      name: text,
+                      ...(nameMatch
+                        ? {
+                            category: nameMatch.category,
+                            cabinetSection: nameMatch.cabinetSection,
+                            autoDetectedRail: true,
+                          }
+                        : {}),
+                    });
                   }}
-                  placeholder="e.g., White Cotton Tee"
+                  placeholder="e.g., White Cotton Tee or Black Pants"
                   placeholderTextColor={colors.warmTaupe}
                   style={[
                     styles.textInput,
@@ -835,6 +887,49 @@ export default function AddClothingScreen() {
                           category,
                           cabinetSection:
                             defaultCabinetSectionForCategory(category),
+                          hasManualPlacement: true,
+                          autoDetectedRail: false,
+                        })
+                      }
+                    />
+                  ))}
+                </ScrollView>
+              </View>
+
+              {/* Cabinet Rail — direct 1-tap choice (Tops Rail / Bottoms Rail / Shoes Rack / Drawer) */}
+              <View style={styles.fieldGroup}>
+                <View style={styles.fieldLabelRow}>
+                  <Text style={styles.fieldLabel}>Cabinet Rail</Text>
+                  {activeDraft.autoDetectedRail ? (
+                    <View style={styles.detectedBadge}>
+                      <MaterialCommunityIcons
+                        name="auto-fix"
+                        size={11}
+                        color={colors.secondary}
+                      />
+                      <Text style={styles.detectedBadgeText}>
+                        Auto-detected
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.presetRow}
+                >
+                  {(
+                    Object.keys(CABINET_SECTION_META) as CabinetSection[]
+                  ).map((section) => (
+                    <FilterChip
+                      key={section}
+                      label={CABINET_SECTION_META[section].label}
+                      selected={activeDraft.cabinetSection === section}
+                      onPress={() =>
+                        updateActiveDraft({
+                          cabinetSection: section,
+                          hasManualPlacement: true,
+                          autoDetectedRail: false,
                         })
                       }
                     />
@@ -904,24 +999,6 @@ export default function AddClothingScreen() {
 
               {showMoreDetails && (
                 <View style={styles.moreDetailsBody}>
-                  {/* Cabinet Compartment */}
-                  <View style={styles.fieldGroup}>
-                    <Text style={styles.fieldLabel}>Cabinet Placement</Text>
-                    <View style={styles.wrapChips}>
-                      {(
-                        Object.keys(CABINET_SECTION_META) as CabinetSection[]
-                      ).map((section) => (
-                        <FilterChip
-                          key={section}
-                          label={CABINET_SECTION_META[section].label}
-                          selected={activeDraft.cabinetSection === section}
-                          onPress={() =>
-                            updateActiveDraft({ cabinetSection: section })
-                          }
-                        />
-                      ))}
-                    </View>
-                  </View>
 
                   {/* Season */}
                   <View style={styles.fieldGroup}>

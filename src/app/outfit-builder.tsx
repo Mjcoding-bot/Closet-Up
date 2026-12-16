@@ -29,6 +29,7 @@ import { colors, radius, spacing, typography } from '@/theme/tokens';
 import {
   CabinetSection,
   CANVAS_SURFACES,
+  CARD_SURFACE_COLORS,
   ClothingItem,
   OUTFIT_OCCASIONS,
   OutfitLayer,
@@ -42,9 +43,12 @@ import {
 
 type BuilderMode = 'flatlay' | 'mannequin';
 
-const CABINET_TABS: { id: CabinetSection; label: string }[] = [
-  { id: 'hanging', label: 'Hanging' },
-  { id: 'shelves', label: 'Shelves' },
+type WardrobeTabId = 'all' | CabinetSection;
+
+const CABINET_TABS: { id: WardrobeTabId; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'hanging', label: 'Tops' },
+  { id: 'shelves', label: 'Bottoms' },
   { id: 'shoes', label: 'Shoes' },
   { id: 'drawer', label: 'Drawer' },
 ];
@@ -126,7 +130,7 @@ export default function OutfitBuilderScreen() {
     null
   );
   const [activeCabinetTab, setActiveCabinetTab] =
-    useState<CabinetSection>('hanging');
+    useState<WardrobeTabId>('all');
   const [canvasSize, setCanvasSize] = useState({ width: 340, height: 400 });
   const [isDraggingLayer, setIsDraggingLayer] = useState(false);
 
@@ -162,7 +166,10 @@ export default function OutfitBuilderScreen() {
   }, [items]);
 
   const cabinetItems = useMemo(
-    () => items.filter((i) => i.cabinetSection === activeCabinetTab),
+    () =>
+      activeCabinetTab === 'all'
+        ? items
+        : items.filter((i) => i.cabinetSection === activeCabinetTab),
     [items, activeCabinetTab]
   );
 
@@ -384,6 +391,16 @@ export default function OutfitBuilderScreen() {
     setLayers((prev) =>
       prev.map((l) =>
         l.layerId === selectedLayerId ? { ...l, zIndex: maxZ + 1 } : l
+      )
+    );
+  };
+
+  const handleSelectCardColor = (color: string) => {
+    if (!selectedLayerId) return;
+    pushHistory();
+    setLayers((prev) =>
+      prev.map((l) =>
+        l.layerId === selectedLayerId ? { ...l, cardColor: color } : l
       )
     );
   };
@@ -750,6 +767,10 @@ export default function OutfitBuilderScreen() {
                         key={layer.layerId}
                         layer={layer}
                         item={item}
+                        transparentUri={
+                          transparentUrisById[item.id] ??
+                          item.transparentCutoutUri
+                        }
                         canvasSize={canvasSize}
                         isSelected={layer.layerId === selectedLayerId}
                         onSelect={() => setSelectedLayerId(layer.layerId)}
@@ -849,6 +870,32 @@ export default function OutfitBuilderScreen() {
                 <Text style={styles.swapHintText}>Tap piece to swap</Text>
               )}
             </View>
+
+            {/* Per-Card Color Swatches in Flat Lay Mode */}
+            {builderMode === 'flatlay' && selectedLayer && selectedItem && (
+              <View style={styles.cardColorBar}>
+                <Text style={styles.cardColorLabel}>Card Color</Text>
+                <View style={styles.swatchRow}>
+                  {CARD_SURFACE_COLORS.map((swatch) => {
+                    const currentCardColor =
+                      selectedLayer.cardColor ?? colors.surfaceContainer;
+                    const active = currentCardColor === swatch.color;
+                    return (
+                      <Pressable
+                        key={swatch.id}
+                        onPress={() => handleSelectCardColor(swatch.color)}
+                        accessibilityLabel={`Set ${selectedItem.name} card color to ${swatch.label}`}
+                        style={[
+                          styles.swatchButton,
+                          { backgroundColor: swatch.color },
+                          active && styles.swatchButtonActive,
+                        ]}
+                      />
+                    );
+                  })}
+                </View>
+              </View>
+            )}
 
             {layers.length > 0 ? (
               <ScrollView
@@ -1339,6 +1386,7 @@ function getFlatLayTouchDistance(
 interface DraggableGarmentLayerProps {
   layer: OutfitLayer;
   item: ClothingItem;
+  transparentUri?: string;
   canvasSize: { width: number; height: number };
   isSelected: boolean;
   onSelect: () => void;
@@ -1349,6 +1397,7 @@ interface DraggableGarmentLayerProps {
 function DraggableGarmentLayer({
   layer,
   item,
+  transparentUri,
   canvasSize,
   isSelected,
   onSelect,
@@ -1521,6 +1570,13 @@ function DraggableGarmentLayer({
       ? ({ cursor: 'grab', touchAction: 'none' } as unknown as ViewStyle)
       : {};
 
+  const cardBg = layer.cardColor ?? colors.surfaceContainer;
+  const hasCustomCardColor =
+    Boolean(layer.cardColor) && layer.cardColor !== '#FFFFFF';
+  const displayUri = hasCustomCardColor
+    ? (transparentUri ?? item.imageUri)
+    : item.imageUri;
+
   return (
     <Animated.View
       ref={viewRef}
@@ -1540,6 +1596,7 @@ function DraggableGarmentLayer({
           left: baseLeft,
           top: baseTop,
           zIndex: layer.zIndex,
+          backgroundColor: cardBg,
           transform: [
             { translateX: animDx },
             { translateY: animDy },
@@ -1550,9 +1607,9 @@ function DraggableGarmentLayer({
       ]}
     >
       <Image
-        source={{ uri: item.imageUri }}
+        source={{ uri: displayUri }}
         style={styles.layerImage}
-        contentFit="cover"
+        contentFit={hasCustomCardColor ? 'contain' : 'cover'}
       />
     </Animated.View>
   );
@@ -1770,6 +1827,17 @@ const styles = StyleSheet.create({
   selectedSection: {
     paddingHorizontal: spacing.pageMargin,
     gap: spacing.gutterSm,
+  },
+  cardColorBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 2,
+  },
+  cardColorLabel: {
+    ...typography.labelSm,
+    fontSize: 11,
+    color: colors.onSurfaceVariant,
   },
   selectedHeaderRow: {
     flexDirection: 'row',

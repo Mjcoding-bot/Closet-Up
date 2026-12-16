@@ -170,6 +170,15 @@ export const CANVAS_SURFACES = [
   { id: 'blush', label: 'Soft Blush', color: '#FFEDEA' },
 ] as const;
 
+export const CARD_SURFACE_COLORS = [
+  { id: 'white', label: 'White', color: '#FFFFFF' },
+  { id: 'cream', label: 'Warm Cream', color: '#FAF8F4' },
+  { id: 'mist', label: 'Studio Mist', color: '#EFEFEF' },
+  { id: 'blush', label: 'Soft Blush', color: '#FFEDEA' },
+  { id: 'stone', label: 'Warm Stone', color: '#E5E1D8' },
+  { id: 'charcoal', label: 'Charcoal', color: '#24201C' },
+] as const;
+
 export interface OutfitLayer {
   layerId: string;
   itemId: string;
@@ -180,6 +189,8 @@ export interface OutfitLayer {
   scale: number;
   rotation: number;
   zIndex: number;
+  /** Optional background color for this garment card in Flat Lay mode */
+  cardColor?: string;
   /** Optional user-adjusted horizontal offset (px) in Mannequin mode */
   mannequinOffsetX?: number;
   /** Optional user-adjusted vertical offset (px) in Mannequin mode */

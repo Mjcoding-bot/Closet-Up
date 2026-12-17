@@ -39,6 +39,11 @@ export default function HomeDashboardScreen() {
       {/* Minimal Editorial Masthead */}
       <View style={styles.masthead}>
         <View style={styles.brandRow}>
+          <Image
+            source={require('../../../assets/icon.png')}
+            style={styles.brandLogo}
+            contentFit="cover"
+          />
           <Text style={styles.brandTitle}>Closet Up</Text>
           <View style={styles.editBadge}>
             <Text style={styles.editBadgeText}>Edit</Text>
@@ -182,6 +187,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.gutterSm,
+  },
+  brandLogo: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
   },
   brandTitle: {
     ...typography.headlineMd,

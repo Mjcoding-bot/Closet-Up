@@ -1,6 +1,7 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React, { useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,6 +12,10 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useWardrobe } from '@/context/WardrobeContext';
+import {
+  exportWardrobeBackup,
+  pickAndImportWardrobeBackup,
+} from '@/storage/backup';
 import { formatStorageBytes } from '@/storage/imageStorage';
 import { colors, fontFamilies, radius, spacing, typography } from '@/theme/tokens';
 import { SEASON_OPTIONS } from '@/types/wardrobe';
@@ -29,6 +34,7 @@ export default function ProfileSettingsScreen() {
     outfits,
     preferences,
     storageBytes,
+    refresh,
     updateItem,
     updatePreferences,
   } = useWardrobe();
@@ -37,6 +43,50 @@ export default function ProfileSettingsScreen() {
   const [locationDraft, setLocationDraft] = useState(preferences.location);
   const [isStandardizing, setIsStandardizing] = useState(false);
   const [standardizedDone, setStandardizedDone] = useState(false);
+  const [backupBusy, setBackupBusy] = useState<'export' | 'import' | null>(
+    null
+  );
+  const [backupStatusMsg, setBackupStatusMsg] = useState<string | null>(null);
+
+  const handleExportBackup = async () => {
+    if (backupBusy) return;
+    try {
+      setBackupBusy('export');
+      setBackupStatusMsg(null);
+      const ok = await exportWardrobeBackup(items, outfits, preferences);
+      setBackupStatusMsg(
+        ok
+          ? `Exported ${items.length} ${items.length === 1 ? 'piece' : 'pieces'} & ${outfits.length} ${outfits.length === 1 ? 'outfit' : 'outfits'}.`
+          : 'Export is available in the web/PWA app.'
+      );
+    } catch {
+      setBackupStatusMsg('Could not export your wardrobe backup.');
+    } finally {
+      setBackupBusy(null);
+    }
+  };
+
+  const handleImportBackup = async () => {
+    if (backupBusy) return;
+    try {
+      setBackupBusy('import');
+      setBackupStatusMsg(null);
+      const result = await pickAndImportWardrobeBackup();
+      if (result.cancelled) return;
+      await refresh();
+      setBackupStatusMsg(
+        `Imported ${result.importedItems} ${result.importedItems === 1 ? 'piece' : 'pieces'} & ${result.importedOutfits} ${result.importedOutfits === 1 ? 'outfit' : 'outfits'}.`
+      );
+    } catch (err) {
+      setBackupStatusMsg(
+        err instanceof Error
+          ? err.message
+          : 'Could not import that backup file.'
+      );
+    } finally {
+      setBackupBusy(null);
+    }
+  };
 
   const handleStandardizeAll = async () => {
     if (isStandardizing || items.length === 0) return;
@@ -167,6 +217,71 @@ export default function ProfileSettingsScreen() {
               />
             </Pressable>
           )}
+        </View>
+
+        {/* LOCAL BACKUP — EXPORT & IMPORT WARDROBE */}
+        <View style={styles.section}>
+          <Text style={styles.sectionLabel}>WARDROBE BACKUP</Text>
+          <View style={styles.cloudCard}>
+            <View style={styles.cloudSignedInWrap}>
+              <View style={styles.cloudNoticeRow}>
+                <MaterialCommunityIcons
+                  name="folder-zip-outline"
+                  size={18}
+                  color={colors.onSurfaceVariant}
+                />
+                <View style={styles.settingCopy}>
+                  <Text style={styles.settingTitle}>
+                    Local Storage Backup
+                  </Text>
+                  <Text style={styles.settingSub}>
+                    Export all clothes &amp; outfits to a JSON file, or import a
+                    backup from another device.
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.cloudBtnRow}>
+                <Pressable
+                  onPress={() => void handleExportBackup()}
+                  disabled={backupBusy !== null}
+                  style={({ pressed }) => [
+                    styles.cloudPrimaryBtn,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  {backupBusy === 'export' ? (
+                    <ActivityIndicator size="small" color={colors.onPrimary} />
+                  ) : (
+                    <Text style={styles.cloudPrimaryBtnText}>
+                      Export Backup
+                    </Text>
+                  )}
+                </Pressable>
+
+                <Pressable
+                  onPress={() => void handleImportBackup()}
+                  disabled={backupBusy !== null}
+                  style={({ pressed }) => [
+                    styles.cloudOutlineBtn,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  {backupBusy === 'import' ? (
+                    <ActivityIndicator size="small" color={colors.onSurface} />
+                  ) : (
+                    <Text style={styles.cloudOutlineBtnText}>
+                      Import Backup
+                    </Text>
+                  )}
+                </Pressable>
+              </View>
+
+              {backupStatusMsg ? (
+                <Text style={styles.cloudStatusText}>{backupStatusMsg}</Text>
+              ) : null}
+            </View>
+          </View>
         </View>
 
         {/* WARDROBE PREFERENCES */}
@@ -528,5 +643,94 @@ const styles = StyleSheet.create({
     height: 1,
     backgroundColor: colors.outlineVariant,
     marginLeft: spacing.gutterLg,
+  },
+  cloudCard: {
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceContainer,
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
+    padding: spacing.gutterLg,
+  },
+  cloudNoticeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.gutterMd,
+  },
+  cloudSignedInWrap: {
+    gap: spacing.gutterMd,
+  },
+  cloudAuthForm: {
+    gap: spacing.gutterSm,
+  },
+  cloudModeRow: {
+    flexDirection: 'row',
+    gap: spacing.gutterSm,
+    marginBottom: 2,
+  },
+  cloudModePill: {
+    paddingHorizontal: spacing.gutterMd,
+    paddingVertical: 6,
+    borderRadius: radius.full,
+    backgroundColor: colors.surfaceContainerLow,
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
+  },
+  cloudModePillActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  cloudModeText: {
+    ...typography.labelSm,
+    color: colors.onSurfaceVariant,
+  },
+  cloudModeTextActive: {
+    color: colors.onPrimary,
+  },
+  cloudInput: {
+    backgroundColor: colors.surfaceContainerLow,
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
+    borderRadius: radius.default,
+    paddingHorizontal: spacing.gutterMd,
+    paddingVertical: 10,
+    ...typography.bodyMd,
+    color: colors.onSurface,
+  },
+  cloudBtnRow: {
+    flexDirection: 'row',
+    gap: spacing.gutterSm,
+  },
+  cloudPrimaryBtn: {
+    flex: 1,
+    paddingVertical: 11,
+    borderRadius: radius.full,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cloudPrimaryBtnText: {
+    ...typography.labelMd,
+    color: colors.onPrimary,
+  },
+  cloudOutlineBtn: {
+    paddingHorizontal: spacing.gutterLg,
+    paddingVertical: 11,
+    borderRadius: radius.full,
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
+    backgroundColor: colors.surfaceContainerLow,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cloudOutlineBtnText: {
+    ...typography.labelMd,
+    color: colors.onSurface,
+  },
+  cloudStatusText: {
+    ...typography.bodySm,
+    color: colors.onSurfaceVariant,
+  },
+  pressed: {
+    opacity: 0.85,
   },
 });

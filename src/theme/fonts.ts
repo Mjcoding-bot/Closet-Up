@@ -1,3 +1,4 @@
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import {
   PlayfairDisplay_400Regular,
   PlayfairDisplay_500Medium,
@@ -18,6 +19,7 @@ import { useFonts } from 'expo-font';
 
 export function useAtelierFonts(): [boolean, Error | null] {
   return useFonts({
+    ...MaterialCommunityIcons.font,
     PlayfairDisplay_400Regular,
     PlayfairDisplay_500Medium,
     PlayfairDisplay_500Medium_Italic,

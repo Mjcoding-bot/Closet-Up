@@ -32,7 +32,6 @@ export default function SavedOutfitsScreen() {
     isLoading,
     refresh,
     toggleOutfitFavorite,
-    logOutfitWear,
     removeOutfit,
   } = useWardrobe();
 
@@ -206,7 +205,6 @@ export default function SavedOutfitsScreen() {
                 outfit={outfit}
                 itemsById={itemsById}
                 onToggleFavorite={() => void toggleOutfitFavorite(outfit.id)}
-                onLogWear={() => void logOutfitWear(outfit.id)}
                 onEdit={() => openEditLook(outfit.id)}
                 onDelete={() => setOutfitToDelete(outfit)}
               />
@@ -281,14 +279,12 @@ function FeaturedOutfitCard({
   outfit,
   itemsById,
   onToggleFavorite,
-  onLogWear,
   onEdit,
   onDelete,
 }: {
   outfit: Outfit;
   itemsById: Record<string, ClothingItem>;
   onToggleFavorite: () => void;
-  onLogWear: () => void;
   onEdit: () => void;
   onDelete: () => void;
 }) {
@@ -386,17 +382,6 @@ function FeaturedOutfitCard({
           )}
 
           <View style={styles.featuredFooter}>
-            <Pressable
-              onPress={onLogWear}
-              accessibilityLabel="Increment worn count"
-              style={({ pressed }) => [
-                styles.wornButton,
-                pressed && styles.pressed,
-              ]}
-            >
-              <Text style={styles.wornText}>Worn {outfit.wornCount}×</Text>
-            </Pressable>
-
             <Pressable
               onPress={onEdit}
               style={({ pressed }) => [
@@ -573,17 +558,10 @@ const styles = StyleSheet.create({
   featuredFooter: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-end',
     paddingTop: spacing.gutterXs,
     borderTopWidth: 1,
     borderTopColor: colors.outlineVariant,
-  },
-  wornButton: {
-    paddingVertical: 2,
-  },
-  wornText: {
-    ...typography.bodySm,
-    color: colors.onSurfaceVariant,
   },
   editLink: {
     flexDirection: 'row',

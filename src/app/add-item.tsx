@@ -1,14 +1,12 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { CameraType, CameraView, useCameraPermissions } from 'expo-camera';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -98,14 +96,9 @@ export default function AddClothingScreen() {
   }, [params.category]);
 
   const { addItem, addItemsBatch, preferences } = useWardrobe();
-  const [cameraPermission, requestCameraPermission] = useCameraPermissions();
-  const cameraRef = useRef<CameraView | null>(null);
 
   const [queue, setQueue] = useState<QueuedGarmentDraft[]>([]);
   const [activeIndex, setActiveIndex] = useState<number>(0);
-  const [isCameraOpen, setIsCameraOpen] = useState<boolean>(false);
-  const [cameraFacing, setCameraFacing] = useState<CameraType>('back');
-  const [isCapturing, setIsCapturing] = useState<boolean>(false);
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [showMoreDetails, setShowMoreDetails] = useState<boolean>(false);
   const [nameError, setNameError] = useState<string | null>(null);
@@ -293,47 +286,6 @@ export default function AddClothingScreen() {
         }
       }
     });
-  };
-
-  const handleOpenCamera = async () => {
-    if (!cameraPermission?.granted) {
-      const result = await requestCameraPermission();
-      if (!result.granted) {
-        Alert.alert(
-          'Camera Access Needed',
-          'Please allow camera access in your device settings to photograph clothing items.'
-        );
-        return;
-      }
-    }
-    setIsCameraOpen(true);
-  };
-
-  const handleCapturePhoto = async () => {
-    if (!cameraRef.current || isCapturing) return;
-    try {
-      setIsCapturing(true);
-      const photo = await cameraRef.current.takePictureAsync({
-        quality: 0.85,
-      });
-      if (photo?.uri) {
-        const nextDraft = createDraft(photo.uri, initialCategory);
-        setQueue((prev) => {
-          const updated = [...prev, nextDraft];
-          setActiveIndex(updated.length - 1);
-          return updated;
-        });
-        detectColorForDrafts([nextDraft]);
-        setIsCameraOpen(false);
-      }
-    } catch {
-      Alert.alert(
-        'Capture Failed',
-        'Could not capture the photo. Please try again.'
-      );
-    } finally {
-      setIsCapturing(false);
-    }
   };
 
   const handlePickFromGallery = async () => {
@@ -542,24 +494,9 @@ export default function AddClothingScreen() {
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          {/* Camera & Multi-Photo Gallery Bar */}
+          {/* Multi-Photo Gallery & Paste URL Bar */}
           <View style={styles.sourceBar}>
             <View style={styles.sourceButtons}>
-              <Pressable
-                onPress={() => void handleOpenCamera()}
-                style={({ pressed }) => [
-                  styles.sourcePillOutline,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <MaterialCommunityIcons
-                  name="camera-outline"
-                  size={16}
-                  color={colors.onSurface}
-                />
-                <Text style={styles.sourcePillOutlineText}>Take Photo</Text>
-              </Pressable>
-
               <Pressable
                 onPress={() => void handlePickFromGallery()}
                 style={({ pressed }) => [
@@ -782,28 +719,12 @@ export default function AddClothingScreen() {
                   color={colors.secondary}
                 />
               </View>
-              <Text style={styles.emptyUploadTitle}>
-                Photograph or Upload Garments
-              </Text>
+              <Text style={styles.emptyUploadTitle}>Upload Garments</Text>
               <Text style={styles.emptyUploadSubtitle}>
-                Capture a piece with your camera or select multiple clothing
-                photos from your library.
+                Import clothing photos from your library or paste a direct image
+                URL.
               </Text>
               <View style={styles.emptyCtaRow}>
-                <Pressable
-                  onPress={() => void handleOpenCamera()}
-                  style={({ pressed }) => [
-                    styles.sourcePillOutline,
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <MaterialCommunityIcons
-                    name="camera-outline"
-                    size={16}
-                    color={colors.onSurface}
-                  />
-                  <Text style={styles.sourcePillOutlineText}>Open Camera</Text>
-                </Pressable>
                 <Pressable
                   onPress={() => void handlePickFromGallery()}
                   style={({ pressed }) => [
@@ -819,6 +740,23 @@ export default function AddClothingScreen() {
                   <Text style={styles.sourcePillPrimaryText}>
                     Choose Photos
                   </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => {
+                    setShowUrlInput(true);
+                    setUrlError(null);
+                  }}
+                  style={({ pressed }) => [
+                    styles.sourcePillOutline,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <MaterialCommunityIcons
+                    name="link-variant"
+                    size={16}
+                    color={colors.onSurface}
+                  />
+                  <Text style={styles.sourcePillOutlineText}>Paste URL</Text>
                 </Pressable>
               </View>
             </View>
@@ -1090,67 +1028,6 @@ export default function AddClothingScreen() {
           )}
         </ScrollView>
       </KeyboardAvoidingView>
-
-      {/* Live Camera Capture Modal */}
-      <Modal
-        visible={isCameraOpen}
-        animationType="slide"
-        onRequestClose={() => setIsCameraOpen(false)}
-      >
-        <SafeAreaView style={styles.cameraModal} edges={['top', 'bottom']}>
-          <View style={styles.cameraTopBar}>
-            <Pressable
-              onPress={() => setIsCameraOpen(false)}
-              style={styles.cameraIconBtn}
-            >
-              <MaterialCommunityIcons
-                name="close"
-                size={22}
-                color={colors.onPrimary}
-              />
-            </Pressable>
-            <Text style={styles.cameraTitle}>Capture Garment</Text>
-            <Pressable
-              onPress={() =>
-                setCameraFacing((prev) => (prev === 'back' ? 'front' : 'back'))
-              }
-              style={styles.cameraIconBtn}
-            >
-              <MaterialCommunityIcons
-                name="camera-flip-outline"
-                size={22}
-                color={colors.onPrimary}
-              />
-            </Pressable>
-          </View>
-
-          <View style={styles.cameraViewport}>
-            <CameraView
-              ref={cameraRef}
-              style={styles.cameraView}
-              facing={cameraFacing}
-            />
-            <View pointerEvents="none" style={styles.cameraFrameGuide} />
-          </View>
-
-          <View style={styles.cameraControls}>
-            <Text style={styles.cameraHint}>
-              Lay your garment flat on a clean surface for the clearest preview.
-            </Text>
-            <Pressable
-              onPress={() => void handleCapturePhoto()}
-              disabled={isCapturing}
-              accessibilityLabel="Take clothing photo"
-              style={({ pressed }) => [
-                styles.shutterOuter,
-                pressed && styles.pressed,
-              ]}
-            >
-              <View style={styles.shutterInner} />
-            </Pressable>
-          </View>
-        </SafeAreaView>
-      </Modal>
     </SafeAreaView>
   );
 }

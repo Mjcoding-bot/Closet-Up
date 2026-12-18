@@ -56,6 +56,20 @@ export default function RootLayout() {
               animation: 'slide_from_bottom',
             }}
           />
+          <Stack.Screen
+            name="cabinet-studio"
+            options={{
+              headerShown: false,
+              animation: 'slide_from_bottom',
+            }}
+          />
+          <Stack.Screen
+            name="share/[token]"
+            options={{
+              headerShown: false,
+              animation: 'fade',
+            }}
+          />
         </Stack>
       </WardrobeProvider>
     </SafeAreaProvider>

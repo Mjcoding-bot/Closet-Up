@@ -21,6 +21,7 @@ interface ClothingItemRow {
   name: string;
   category: string;
   cabinet_section: string;
+  compartment_id?: string | null;
   garment_type: string;
   primary_color: string;
   seasons_json: string;
@@ -31,6 +32,7 @@ interface ClothingItemRow {
   transparent_cutout_uri?: string | null;
   notes: string;
   is_favorite: number;
+  sort_order?: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -140,6 +142,20 @@ async function getDb(): Promise<SQLite.SQLiteDatabase> {
       } catch {
         // Column already exists
       }
+      try {
+        await db.execAsync(
+          'ALTER TABLE clothing_items ADD COLUMN sort_order INTEGER;'
+        );
+      } catch {
+        // Column already exists
+      }
+      try {
+        await db.execAsync(
+          'ALTER TABLE clothing_items ADD COLUMN compartment_id TEXT;'
+        );
+      } catch {
+        // Column already exists
+      }
       return db;
     })();
   }
@@ -164,6 +180,7 @@ function mapRowToClothingItem(row: ClothingItemRow): ClothingItem {
     name: row.name,
     category: row.category as ClothingCategory,
     cabinetSection: row.cabinet_section as CabinetSection,
+    compartmentId: row.compartment_id ?? undefined,
     garmentType: row.garment_type,
     primaryColor: row.primary_color,
     seasons: safeParseStringArray(row.seasons_json),
@@ -174,6 +191,8 @@ function mapRowToClothingItem(row: ClothingItemRow): ClothingItem {
     transparentCutoutUri: row.transparent_cutout_uri ?? undefined,
     notes: row.notes,
     isFavorite: row.is_favorite === 1,
+    sortOrder:
+      typeof row.sort_order === 'number' ? row.sort_order : undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -187,7 +206,7 @@ export function generateItemId(): string {
 export async function listClothingItems(): Promise<ClothingItem[]> {
   const db = await getDb();
   const rows = await db.getAllAsync<ClothingItemRow>(
-    'SELECT * FROM clothing_items ORDER BY created_at DESC'
+    'SELECT * FROM clothing_items ORDER BY CASE WHEN sort_order IS NULL THEN 1 ELSE 0 END, sort_order ASC, created_at DESC'
   );
   return rows.map(mapRowToClothingItem);
 }
@@ -283,6 +302,10 @@ export async function updateClothingItemRecord(
     name: patch.name !== undefined ? patch.name.trim() : existing.name,
     category: nextCategory,
     cabinetSection: nextSection,
+    compartmentId:
+      patch.compartmentId !== undefined
+        ? patch.compartmentId
+        : existing.compartmentId,
     garmentType:
       patch.garmentType !== undefined
         ? patch.garmentType.trim()
@@ -300,21 +323,23 @@ export async function updateClothingItemRecord(
       patch.transparentCutoutUri ?? existing.transparentCutoutUri,
     notes: patch.notes !== undefined ? patch.notes.trim() : existing.notes,
     isFavorite: patch.isFavorite ?? existing.isFavorite,
+    sortOrder: patch.sortOrder !== undefined ? patch.sortOrder : existing.sortOrder,
     updatedAt: new Date().toISOString(),
   };
 
   const db = await getDb();
   await db.runAsync(
     `UPDATE clothing_items
-     SET name = ?, category = ?, cabinet_section = ?, garment_type = ?,
+     SET name = ?, category = ?, cabinet_section = ?, compartment_id = ?, garment_type = ?,
          primary_color = ?, seasons_json = ?, occasions_json = ?,
          image_uri = ?, original_image_uri = ?, cutout_image_uri = ?,
-         transparent_cutout_uri = ?, notes = ?, is_favorite = ?, updated_at = ?
+         transparent_cutout_uri = ?, notes = ?, is_favorite = ?, sort_order = ?, updated_at = ?
      WHERE id = ?`,
     [
       updated.name,
       updated.category,
       updated.cabinetSection,
+      updated.compartmentId ?? null,
       updated.garmentType,
       updated.primaryColor,
       JSON.stringify(updated.seasons),
@@ -325,12 +350,40 @@ export async function updateClothingItemRecord(
       updated.transparentCutoutUri ?? null,
       updated.notes,
       updated.isFavorite ? 1 : 0,
+      updated.sortOrder ?? null,
       updated.updatedAt,
       id,
     ]
   );
 
   return updated;
+}
+
+export async function reorderClothingItemsByIds(
+  orderedIds: string[]
+): Promise<void> {
+  const db = await getDb();
+  const now = new Date().toISOString();
+  for (let i = 0; i < orderedIds.length; i += 1) {
+    await db.runAsync(
+      'UPDATE clothing_items SET sort_order = ?, updated_at = ? WHERE id = ?',
+      [i, now, orderedIds[i]]
+    );
+  }
+}
+
+export async function reorderClothingItemsInSection(
+  section: CabinetSection,
+  orderedIds: string[]
+): Promise<void> {
+  const db = await getDb();
+  const now = new Date().toISOString();
+  for (let i = 0; i < orderedIds.length; i += 1) {
+    await db.runAsync(
+      'UPDATE clothing_items SET sort_order = ?, updated_at = ? WHERE id = ? AND cabinet_section = ?',
+      [i, now, orderedIds[i], section]
+    );
+  }
 }
 
 export async function deleteClothingItemRecord(id: string): Promise<void> {

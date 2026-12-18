@@ -9,6 +9,8 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -24,8 +26,10 @@ import {
 } from '@/types/wardrobe';
 
 type OutfitFilter = 'All' | 'Favorites' | OutfitOccasion;
+type OutfitViewMode = 'editorial' | 'grid';
 
 export default function SavedOutfitsScreen() {
+  const { width: windowWidth } = useWindowDimensions();
   const {
     items,
     outfits,
@@ -36,8 +40,17 @@ export default function SavedOutfitsScreen() {
   } = useWardrobe();
 
   const [filter, setFilter] = useState<OutfitFilter>('All');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [viewMode, setViewMode] = useState<OutfitViewMode>('editorial');
   const [outfitToDelete, setOutfitToDelete] = useState<Outfit | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  const gridColumns = 2;
+  const gridGap = spacing.gutterMd;
+  const availableGridWidth = Math.max(260, windowWidth - spacing.pageMargin * 2);
+  const gridCardWidth = Math.floor(
+    (availableGridWidth - gridGap * (gridColumns - 1)) / gridColumns
+  );
 
   const handleConfirmDelete = async () => {
     if (!outfitToDelete || isDeleting) return;
@@ -59,14 +72,28 @@ export default function SavedOutfitsScreen() {
   }, [items]);
 
   const filteredOutfits = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
     const list = outfits.filter((outfit) => {
-      if (filter === 'All') return true;
-      if (filter === 'Favorites') return outfit.isFavorite;
-      return outfit.occasion === filter;
+      if (filter === 'Favorites' && !outfit.isFavorite) return false;
+      if (filter !== 'All' && filter !== 'Favorites' && outfit.occasion !== filter) {
+        return false;
+      }
+      if (!q) return true;
+      if (outfit.name.toLowerCase().includes(q)) return true;
+      if (outfit.occasion.toLowerCase().includes(q)) return true;
+      if (outfit.description?.toLowerCase().includes(q)) return true;
+      return outfit.layers.some((l) => {
+        const piece = itemsById[l.itemId];
+        return (
+          piece?.name.toLowerCase().includes(q) ||
+          piece?.category.toLowerCase().includes(q) ||
+          piece?.primaryColor.toLowerCase().includes(q)
+        );
+      });
     });
 
     return [...list].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  }, [outfits, filter]);
+  }, [outfits, filter, searchQuery, itemsById]);
 
   const openNewLook = () => {
     router.push('/outfit-builder');
@@ -118,6 +145,35 @@ export default function SavedOutfitsScreen() {
           />
         }
       >
+        {/* Search Bar */}
+        <View style={styles.searchBar}>
+          <MaterialCommunityIcons
+            name="magnify"
+            size={18}
+            color={colors.warmTaupe}
+          />
+          <TextInput
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            placeholder="Search looks, occasions, or pieces..."
+            placeholderTextColor={colors.warmTaupe}
+            style={styles.searchInput}
+          />
+          {searchQuery.length > 0 && (
+            <Pressable
+              onPress={() => setSearchQuery('')}
+              accessibilityLabel="Clear search"
+              hitSlop={8}
+            >
+              <MaterialCommunityIcons
+                name="close-circle"
+                size={16}
+                color={colors.warmTaupe}
+              />
+            </Pressable>
+          )}
+        </View>
+
         {/* Filter Chips */}
         <ScrollView
           horizontal
@@ -143,6 +199,53 @@ export default function SavedOutfitsScreen() {
             />
           ))}
         </ScrollView>
+
+        {/* Count & View Mode Toggle */}
+        <View style={styles.viewControlRow}>
+          <Text style={styles.viewCountText}>
+            Showing {filteredOutfits.length}{' '}
+            {filteredOutfits.length === 1 ? 'look' : 'looks'}
+          </Text>
+
+          <View style={styles.viewTogglePill}>
+            <Pressable
+              onPress={() => setViewMode('editorial')}
+              accessibilityLabel="Editorial list view"
+              style={[
+                styles.viewToggleBtn,
+                viewMode === 'editorial' && styles.viewToggleBtnActive,
+              ]}
+            >
+              <MaterialCommunityIcons
+                name="view-agenda-outline"
+                size={16}
+                color={
+                  viewMode === 'editorial'
+                    ? colors.onPrimary
+                    : colors.onSurfaceVariant
+                }
+              />
+            </Pressable>
+            <Pressable
+              onPress={() => setViewMode('grid')}
+              accessibilityLabel="2-column lookbook grid"
+              style={[
+                styles.viewToggleBtn,
+                viewMode === 'grid' && styles.viewToggleBtnActive,
+              ]}
+            >
+              <MaterialCommunityIcons
+                name="view-grid-outline"
+                size={16}
+                color={
+                  viewMode === 'grid'
+                    ? colors.onPrimary
+                    : colors.onSurfaceVariant
+                }
+              />
+            </Pressable>
+          </View>
+        </View>
 
         {/* Empty State */}
         {filteredOutfits.length === 0 ? (
@@ -197,13 +300,28 @@ export default function SavedOutfitsScreen() {
               )}
             </View>
           </View>
-        ) : (
+        ) : viewMode === 'editorial' ? (
           <View style={styles.outfitsList}>
             {filteredOutfits.map((outfit) => (
               <FeaturedOutfitCard
                 key={outfit.id}
                 outfit={outfit}
                 itemsById={itemsById}
+                onToggleFavorite={() => void toggleOutfitFavorite(outfit.id)}
+                onEdit={() => openEditLook(outfit.id)}
+                onDelete={() => setOutfitToDelete(outfit)}
+              />
+            ))}
+          </View>
+        ) : (
+          <View style={[styles.outfitsGrid, { gap: gridGap }]}>
+            {filteredOutfits.map((outfit) => (
+              <GridOutfitCard
+                key={outfit.id}
+                outfit={outfit}
+                itemsById={itemsById}
+                width={gridCardWidth}
+                compact={false}
                 onToggleFavorite={() => void toggleOutfitFavorite(outfit.id)}
                 onEdit={() => openEditLook(outfit.id)}
                 onDelete={() => setOutfitToDelete(outfit)}
@@ -400,6 +518,103 @@ function FeaturedOutfitCard({
         </View>
       </View>
     </View>
+  );
+}
+
+function GridOutfitCard({
+  outfit,
+  itemsById,
+  width,
+  compact,
+  onToggleFavorite,
+  onEdit,
+  onDelete,
+}: {
+  outfit: Outfit;
+  itemsById: Record<string, ClothingItem>;
+  width: number;
+  compact: boolean;
+  onToggleFavorite: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onEdit}
+      style={({ pressed }) => [
+        styles.gridCard,
+        { width },
+        compact && styles.gridCardCompact,
+        pressed && styles.pressed,
+      ]}
+    >
+      <View style={styles.gridPreviewWrap}>
+        <OutfitCanvasPreview
+          layers={outfit.layers}
+          itemsById={itemsById}
+          backgroundColor={outfit.canvasBackground}
+          aspectRatio={compact ? 3 / 4 : 4 / 5}
+        />
+
+        {/* Floating Quick Actions */}
+        <View style={styles.gridFloatingActions}>
+          <Pressable
+            onPress={(e) => {
+              e.stopPropagation();
+              onToggleFavorite();
+            }}
+            accessibilityLabel="Toggle outfit favorite"
+            style={[
+              styles.gridIconCircle,
+              compact && styles.gridIconCircleCompact,
+            ]}
+          >
+            <MaterialCommunityIcons
+              name={outfit.isFavorite ? 'heart' : 'heart-outline'}
+              size={compact ? 12 : 14}
+              color={
+                outfit.isFavorite ? colors.secondary : colors.onSurfaceVariant
+              }
+            />
+          </Pressable>
+          {!compact && (
+            <Pressable
+              onPress={(e) => {
+                e.stopPropagation();
+                onDelete();
+              }}
+              accessibilityLabel={`Delete ${outfit.name}`}
+              style={styles.gridIconCircle}
+            >
+              <MaterialCommunityIcons
+                name="trash-can-outline"
+                size={13}
+                color={colors.onSurfaceVariant}
+              />
+            </Pressable>
+          )}
+        </View>
+      </View>
+
+      <View style={[styles.gridMetaWrap, compact && styles.gridMetaCompact]}>
+        <Text
+          style={[styles.gridTitle, compact && styles.gridTitleCompact]}
+          numberOfLines={1}
+        >
+          {outfit.name}
+        </Text>
+        <Text
+          style={[styles.gridSubtitle, compact && styles.gridSubtitleCompact]}
+          numberOfLines={1}
+        >
+          {compact
+            ? `${outfit.layers.length} pcs`
+            : `${outfit.occasion} · ${outfit.layers.length} ${
+                outfit.layers.length === 1 ? 'pc' : 'pcs'
+              }`}
+        </Text>
+      </View>
+    </Pressable>
   );
 }
 
@@ -758,5 +973,117 @@ const styles = StyleSheet.create({
   modalDeleteText: {
     ...typography.labelMd,
     color: colors.onSecondary,
+  },
+  viewControlRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 2,
+  },
+  searchBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.gutterSm,
+    paddingHorizontal: spacing.gutterMd + 2,
+    height: 44,
+    borderRadius: radius.full,
+    backgroundColor: colors.surfaceContainer,
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
+  },
+  searchInput: {
+    flex: 1,
+    ...typography.bodyMd,
+    color: colors.onSurface,
+    paddingVertical: 0,
+  },
+  viewCountText: {
+    ...typography.bodySm,
+    color: colors.onSurfaceVariant,
+  },
+  viewTogglePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    padding: 3,
+    borderRadius: radius.full,
+    backgroundColor: colors.surfaceContainer,
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
+  },
+  viewToggleBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: radius.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  viewToggleBtnActive: {
+    backgroundColor: colors.primary,
+  },
+  outfitsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+  gridCard: {
+    borderRadius: radius.lg,
+    backgroundColor: colors.surfaceContainer,
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
+    overflow: 'hidden',
+  },
+  gridCardCompact: {
+    borderRadius: radius.md,
+  },
+  gridPreviewWrap: {
+    position: 'relative',
+  },
+  gridFloatingActions: {
+    position: 'absolute',
+    top: 7,
+    right: 7,
+    flexDirection: 'row',
+    gap: 5,
+  },
+  gridIconCircle: {
+    width: 26,
+    height: 26,
+    borderRadius: radius.full,
+    backgroundColor: 'rgba(255, 255, 255, 0.9)',
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  gridIconCircleCompact: {
+    width: 22,
+    height: 22,
+  },
+  gridMetaWrap: {
+    paddingHorizontal: spacing.gutterSm + 2,
+    paddingVertical: spacing.gutterSm,
+    gap: 2,
+  },
+  gridMetaCompact: {
+    paddingHorizontal: 7,
+    paddingVertical: 6,
+  },
+  gridTitle: {
+    ...typography.headlineSm,
+    fontSize: 14,
+    lineHeight: 18,
+    color: colors.onSurface,
+  },
+  gridTitleCompact: {
+    fontSize: 12,
+    lineHeight: 15,
+  },
+  gridSubtitle: {
+    ...typography.bodySm,
+    fontSize: 11,
+    color: colors.onSurfaceVariant,
+  },
+  gridSubtitleCompact: {
+    fontSize: 10,
   },
 });

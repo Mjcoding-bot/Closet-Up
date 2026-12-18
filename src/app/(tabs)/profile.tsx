@@ -372,9 +372,9 @@ export default function ProfileSettingsScreen() {
 
             <View style={styles.settingRow}>
               <View style={styles.settingCopy}>
-                <Text style={styles.settingTitle}>AI Category & Color Tags</Text>
+                <Text style={styles.settingTitle}>Auto Category & Color Tags</Text>
                 <Text style={styles.settingSub}>
-                  Suggest garment metadata (Phase 4)
+                  Automatically detect garment category and color
                 </Text>
               </View>
               <Switch

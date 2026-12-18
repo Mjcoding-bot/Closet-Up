@@ -1,4 +1,5 @@
 import {
+  CabinetSection,
   ClothingItem,
   CreateClothingItemInput,
   CreateOutfitInput,
@@ -56,8 +57,22 @@ export function generateItemId(): string {
   return `item_${Date.now()}_${rand}`;
 }
 
+function sortClothingItemsList(items: ClothingItem[]): ClothingItem[] {
+  return [...items].sort((a, b) => {
+    const aHas = typeof a.sortOrder === 'number';
+    const bHas = typeof b.sortOrder === 'number';
+    if (aHas && bHas && a.sortOrder !== b.sortOrder) {
+      return (a.sortOrder as number) - (b.sortOrder as number);
+    }
+    if (aHas !== bHas) {
+      return aHas ? -1 : 1;
+    }
+    return b.createdAt.localeCompare(a.createdAt);
+  });
+}
+
 export async function listClothingItems(): Promise<ClothingItem[]> {
-  return readItems().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return sortClothingItemsList(readItems());
 }
 
 export async function getClothingItemById(
@@ -74,11 +89,19 @@ export async function insertClothingItem(
   const section =
     input.cabinetSection ?? defaultCabinetSectionForCategory(input.category);
 
+  const items = readItems();
+  const sectionOrders = items
+    .filter((i) => i.cabinetSection === section && typeof i.sortOrder === 'number')
+    .map((i) => i.sortOrder as number);
+  const nextSortOrder =
+    sectionOrders.length > 0 ? Math.min(...sectionOrders) - 1 : undefined;
+
   const created: ClothingItem = {
     id,
     name: input.name.trim(),
     category: input.category,
     cabinetSection: section,
+    compartmentId: input.compartmentId,
     garmentType: (input.garmentType ?? input.category).trim(),
     primaryColor: input.primaryColor.trim(),
     seasons: input.seasons,
@@ -89,11 +112,11 @@ export async function insertClothingItem(
     transparentCutoutUri: input.transparentCutoutUri,
     notes: (input.notes ?? '').trim(),
     isFavorite: false,
+    sortOrder: nextSortOrder,
     createdAt: now,
     updatedAt: now,
   };
 
-  const items = readItems();
   writeItems([created, ...items]);
   return created;
 }
@@ -120,6 +143,10 @@ export async function updateClothingItemRecord(
     name: patch.name !== undefined ? patch.name.trim() : existing.name,
     category: nextCategory,
     cabinetSection: nextSection,
+    compartmentId:
+      patch.compartmentId !== undefined
+        ? patch.compartmentId
+        : existing.compartmentId,
     garmentType:
       patch.garmentType !== undefined
         ? patch.garmentType.trim()
@@ -137,11 +164,48 @@ export async function updateClothingItemRecord(
       patch.transparentCutoutUri ?? existing.transparentCutoutUri,
     notes: patch.notes !== undefined ? patch.notes.trim() : existing.notes,
     isFavorite: patch.isFavorite ?? existing.isFavorite,
+    sortOrder: patch.sortOrder !== undefined ? patch.sortOrder : existing.sortOrder,
     updatedAt: new Date().toISOString(),
   };
 
   writeItems(items.map((item) => (item.id === id ? updated : item)));
   return updated;
+}
+
+export async function reorderClothingItemsByIds(
+  orderedIds: string[]
+): Promise<void> {
+  const items = readItems();
+  const orderMap = new Map<string, number>();
+  orderedIds.forEach((id, index) => {
+    orderMap.set(id, index);
+  });
+  const now = new Date().toISOString();
+  const updated = items.map((item) => {
+    const nextOrder = orderMap.get(item.id);
+    if (nextOrder === undefined) return item;
+    return { ...item, sortOrder: nextOrder, updatedAt: now };
+  });
+  writeItems(updated);
+}
+
+export async function reorderClothingItemsInSection(
+  section: CabinetSection,
+  orderedIds: string[]
+): Promise<void> {
+  const items = readItems();
+  const orderMap = new Map<string, number>();
+  orderedIds.forEach((id, index) => {
+    orderMap.set(id, index);
+  });
+  const now = new Date().toISOString();
+  const updated = items.map((item) => {
+    if (item.cabinetSection !== section) return item;
+    const nextOrder = orderMap.get(item.id);
+    if (nextOrder === undefined) return item;
+    return { ...item, sortOrder: nextOrder, updatedAt: now };
+  });
+  writeItems(updated);
 }
 
 export async function deleteClothingItemRecord(id: string): Promise<void> {

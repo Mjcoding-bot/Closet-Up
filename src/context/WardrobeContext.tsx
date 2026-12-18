@@ -17,6 +17,8 @@ import {
   listClothingItems,
   listOutfits,
   loadPreferences,
+  reorderClothingItemsByIds,
+  reorderClothingItemsInSection,
   savePreferences,
   updateClothingItemRecord,
   updateOutfitRecord,
@@ -27,6 +29,7 @@ import {
   persistClothingImage,
 } from '@/storage/imageStorage';
 import {
+  CabinetSection,
   ClothingItem,
   CreateClothingItemInput,
   CreateOutfitInput,
@@ -51,6 +54,15 @@ interface WardrobeContextValue {
     patch: UpdateClothingItemInput
   ) => Promise<ClothingItem | null>;
   removeItem: (id: string) => Promise<void>;
+  reorderSectionItems: (
+    section: CabinetSection,
+    orderedIds: string[]
+  ) => Promise<void>;
+  reorderItemsByIds: (orderedIds: string[]) => Promise<void>;
+  moveItemToCompartment: (
+    itemId: string,
+    compartmentId: string
+  ) => Promise<void>;
   toggleFavorite: (id: string) => Promise<void>;
   addOutfit: (input: CreateOutfitInput) => Promise<Outfit>;
   updateOutfit: (
@@ -239,6 +251,83 @@ export function WardrobeProvider({ children }: { children: React.ReactNode }) {
     [items, refreshStorage]
   );
 
+  const reorderSectionItems = useCallback(
+    async (section: CabinetSection, orderedIds: string[]): Promise<void> => {
+      const orderMap = new Map<string, number>();
+      orderedIds.forEach((id, index) => {
+        orderMap.set(id, index);
+      });
+
+      setItems((prev) => {
+        const updated = prev.map((item) => {
+          if (item.cabinetSection !== section) return item;
+          const nextOrder = orderMap.get(item.id);
+          if (nextOrder === undefined) return item;
+          return { ...item, sortOrder: nextOrder };
+        });
+
+        return [...updated].sort((a, b) => {
+          const aHas = typeof a.sortOrder === 'number';
+          const bHas = typeof b.sortOrder === 'number';
+          if (aHas && bHas && a.sortOrder !== b.sortOrder) {
+            return (a.sortOrder as number) - (b.sortOrder as number);
+          }
+          if (aHas !== bHas) {
+            return aHas ? -1 : 1;
+          }
+          return b.createdAt.localeCompare(a.createdAt);
+        });
+      });
+
+      await reorderClothingItemsInSection(section, orderedIds);
+    },
+    []
+  );
+
+  const reorderItemsByIds = useCallback(
+    async (orderedIds: string[]): Promise<void> => {
+      const orderMap = new Map<string, number>();
+      orderedIds.forEach((id, index) => {
+        orderMap.set(id, index);
+      });
+
+      setItems((prev) => {
+        const updated = prev.map((item) => {
+          const nextOrder = orderMap.get(item.id);
+          if (nextOrder === undefined) return item;
+          return { ...item, sortOrder: nextOrder };
+        });
+
+        return [...updated].sort((a, b) => {
+          const aHas = typeof a.sortOrder === 'number';
+          const bHas = typeof b.sortOrder === 'number';
+          if (aHas && bHas && a.sortOrder !== b.sortOrder) {
+            return (a.sortOrder as number) - (b.sortOrder as number);
+          }
+          if (aHas !== bHas) {
+            return aHas ? -1 : 1;
+          }
+          return b.createdAt.localeCompare(a.createdAt);
+        });
+      });
+
+      await reorderClothingItemsByIds(orderedIds);
+    },
+    []
+  );
+
+  const moveItemToCompartment = useCallback(
+    async (itemId: string, compartmentId: string): Promise<void> => {
+      setItems((prev) =>
+        prev.map((item) =>
+          item.id === itemId ? { ...item, compartmentId } : item
+        )
+      );
+      await updateClothingItemRecord(itemId, { compartmentId });
+    },
+    []
+  );
+
   const toggleFavorite = useCallback(
     async (id: string): Promise<void> => {
       const target = items.find((item) => item.id === id);
@@ -319,6 +408,9 @@ export function WardrobeProvider({ children }: { children: React.ReactNode }) {
       addItemsBatch,
       updateItem,
       removeItem,
+      reorderSectionItems,
+      reorderItemsByIds,
+      moveItemToCompartment,
       toggleFavorite,
       addOutfit,
       updateOutfit,
@@ -339,6 +431,9 @@ export function WardrobeProvider({ children }: { children: React.ReactNode }) {
       addItemsBatch,
       updateItem,
       removeItem,
+      reorderSectionItems,
+      reorderItemsByIds,
+      moveItemToCompartment,
       toggleFavorite,
       addOutfit,
       updateOutfit,

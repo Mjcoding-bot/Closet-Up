@@ -358,6 +358,60 @@ function finalizeOutputCanvas(
  * protection so both high-contrast and light/white garments keep intact silhouettes
  * and export with true transparent alpha channels.
  */
+function loadSingleCorsImage(url: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new window.Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      if (!img.naturalWidth || !img.naturalHeight) {
+        resolve(null);
+        return;
+      }
+      // Verify the image does not taint canvas (CORS check)
+      try {
+        const probe = document.createElement('canvas');
+        probe.width = 1;
+        probe.height = 1;
+        const pCtx = probe.getContext('2d');
+        if (pCtx) {
+          pCtx.drawImage(img, 0, 0, 1, 1);
+          pCtx.getImageData(0, 0, 1, 1);
+        }
+        resolve(img);
+      } catch {
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = url;
+  });
+}
+
+async function loadCorsSafeImage(
+  sourceUri: string
+): Promise<HTMLImageElement | null> {
+  const candidates: string[] = [sourceUri];
+
+  if (/^https?:\/\//i.test(sourceUri)) {
+    const host = window.location?.hostname ?? '';
+    const isLocal = host === 'localhost' || host === '127.0.0.1';
+    if (!isLocal && window.location?.origin) {
+      candidates.push(
+        `${window.location.origin}/api/image-proxy?url=${encodeURIComponent(sourceUri)}`
+      );
+    }
+    candidates.push(
+      `https://wsrv.nl/?url=${encodeURIComponent(sourceUri)}&output=png`
+    );
+  }
+
+  for (const candidate of candidates) {
+    const loaded = await loadSingleCorsImage(candidate);
+    if (loaded) return loaded;
+  }
+  return null;
+}
+
 export async function removeGarmentBackground(
   sourceUri: string,
   options?: BackgroundRemovalOptions
@@ -373,17 +427,18 @@ export async function removeGarmentBackground(
     return { uri: sourceUri, removed: false };
   }
 
-  return new Promise((resolve) => {
-    const img = new window.Image();
-    img.crossOrigin = 'anonymous';
+  const img = await loadCorsSafeImage(sourceUri);
+  if (!img) {
+    return { uri: sourceUri, removed: false };
+  }
 
-    img.onload = () => {
-      try {
-        const { naturalWidth, naturalHeight } = img;
-        if (!naturalWidth || !naturalHeight) {
-          resolve({ uri: sourceUri, removed: false });
-          return;
-        }
+  return new Promise((resolve) => {
+    try {
+      const { naturalWidth, naturalHeight } = img;
+      if (!naturalWidth || !naturalHeight) {
+        resolve({ uri: sourceUri, removed: false });
+        return;
+      }
 
         const scale = Math.min(
           1,
@@ -490,9 +545,9 @@ export async function removeGarmentBackground(
         const candidateTols =
           borderSpread < 6
             ? [
-                { globalTol: 14, maxChTol: 10, localStepTol: 6, edgeStop: 10 },
-                { globalTol: 8, maxChTol: 6, localStepTol: 4, edgeStop: 7 },
-                { globalTol: 5, maxChTol: 4, localStepTol: 3, edgeStop: 5 },
+                { globalTol: 10, maxChTol: 7, localStepTol: 4, edgeStop: 6 },
+                { globalTol: 6, maxChTol: 5, localStepTol: 3, edgeStop: 5 },
+                { globalTol: 4, maxChTol: 3, localStepTol: 2, edgeStop: 4 },
               ]
             : borderSpread < 18
               ? [
@@ -523,7 +578,7 @@ export async function removeGarmentBackground(
             pass.edgeStop
           );
           const ratio = attempt.bgCount / totalPixels;
-          if (ratio >= 0.03 && ratio <= 0.88) {
+          if (ratio >= 0.03 && ratio <= 0.96) {
             chosen = attempt;
             break;
           }
@@ -535,21 +590,6 @@ export async function removeGarmentBackground(
         }
 
         const { isBg } = chosen;
-
-        // 1b. Clear enclosed interior studio-background openings (e.g. blazer V-neck lapels,
-        // jacket/cardigan arm-to-torso gaps) so innerwear shows cleanly through outerwear.
-        if (tightCrop) {
-          clearInteriorBackgroundOpenings(
-            data,
-            isBg,
-            w,
-            h,
-            bgSeeds,
-            seedR,
-            seedG,
-            seedB
-          );
-        }
 
         // 2. Apply true transparent alpha + 1px anti-aliased edge feathering
         let minX = w;
@@ -601,10 +641,6 @@ export async function removeGarmentBackground(
       } catch {
         resolve({ uri: sourceUri, removed: false });
       }
-    };
-
-    img.onerror = () => resolve({ uri: sourceUri, removed: false });
-    img.src = sourceUri;
   });
 }
 

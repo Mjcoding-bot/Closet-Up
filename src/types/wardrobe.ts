@@ -1,3 +1,6 @@
+import type { CabinetDesign } from '@/types/cabinetStudio';
+import type { ShareClosetState } from '@/types/share';
+
 export type ClothingCategory =
   | 'Tops'
   | 'Outerwear'
@@ -15,6 +18,8 @@ export interface ClothingItem {
   name: string;
   category: ClothingCategory;
   cabinetSection: CabinetSection;
+  /** Optional ID of the specific Cabinet Studio compartment this item is placed in */
+  compartmentId?: string;
   garmentType: string;
   primaryColor: string;
   seasons: string[];
@@ -25,6 +30,7 @@ export interface ClothingItem {
   transparentCutoutUri?: string;
   notes: string;
   isFavorite: boolean;
+  sortOrder?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -33,6 +39,7 @@ export interface CreateClothingItemInput {
   name: string;
   category: ClothingCategory;
   cabinetSection?: CabinetSection;
+  compartmentId?: string;
   garmentType?: string;
   primaryColor: string;
   seasons: string[];
@@ -48,6 +55,7 @@ export interface UpdateClothingItemInput {
   name?: string;
   category?: ClothingCategory;
   cabinetSection?: CabinetSection;
+  compartmentId?: string;
   garmentType?: string;
   primaryColor?: string;
   seasons?: string[];
@@ -58,6 +66,7 @@ export interface UpdateClothingItemInput {
   transparentCutoutUri?: string;
   notes?: string;
   isFavorite?: boolean;
+  sortOrder?: number;
 }
 
 export interface UserPreferences {
@@ -71,6 +80,8 @@ export interface UserPreferences {
   defaultCanvasSurface: string;
   closetGridDensity: 3 | 4;
   outfitReminders: boolean;
+  cabinetDesign?: CabinetDesign;
+  shareCloset?: ShareClosetState;
 }
 
 export const CLOTHING_CATEGORIES: ClothingCategory[] = [

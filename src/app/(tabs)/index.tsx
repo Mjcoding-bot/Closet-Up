@@ -1,7 +1,7 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Pressable,
   RefreshControl,
@@ -12,7 +12,12 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AtelierCabinet, CabinetMode } from '@/components/AtelierCabinet';
+import { ShareClosetModal } from '@/components/ShareClosetModal';
 import { useWardrobe } from '@/context/WardrobeContext';
+import {
+  buildPublicSnapshot,
+  publishSharedCloset,
+} from '@/storage/shareService';
 import {
   colors,
   fontFamilies,
@@ -20,12 +25,52 @@ import {
   spacing,
   typography,
 } from '@/theme/tokens';
+import { DEFAULT_CABINET_DESIGN } from '@/types/cabinetStudio';
 
 export default function HomeDashboardScreen() {
-  const { items, preferences, isLoading, refresh } = useWardrobe();
+  const {
+    items,
+    preferences,
+    isLoading,
+    refresh,
+    reorderItemsByIds,
+    moveItemToCompartment,
+  } = useWardrobe();
   const [cabinetMode, setCabinetMode] = useState<CabinetMode>('open');
+  const [isDraggingCard, setIsDraggingCard] = useState(false);
+  const [isShareModalOpen, setIsShareModalOpen] = useState(false);
 
-  const recentItems = useMemo(() => items.slice(0, 4), [items]);
+  // Keep active public share link synced with latest saved cabinet & clothes
+  useEffect(() => {
+    const share = preferences.shareCloset;
+    if (!share?.enabled || !share.token || !share.ownerKey) return;
+
+    const timer = setTimeout(() => {
+      void buildPublicSnapshot({
+        cabinetDesign: preferences.cabinetDesign,
+        items,
+        displayName: preferences.displayName,
+        includeDisplayName: share.includeDisplayName,
+      }).then((snapshot) =>
+        publishSharedCloset(share.token, share.ownerKey, snapshot)
+      );
+    }, 600);
+
+    return () => clearTimeout(timer);
+  }, [
+    items,
+    preferences.cabinetDesign,
+    preferences.displayName,
+    preferences.shareCloset,
+  ]);
+
+  const recentItems = useMemo(
+    () =>
+      [...items]
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .slice(0, 4),
+    [items]
+  );
 
   const initials = useMemo(() => {
     const parts = preferences.displayName.trim().split(/\s+/).filter(Boolean);
@@ -50,21 +95,52 @@ export default function HomeDashboardScreen() {
           </View>
         </View>
 
-        <Pressable
-          onPress={() => router.push('/(tabs)/profile')}
-          accessibilityLabel="Profile and settings"
-          style={({ pressed }) => [
-            styles.avatarButton,
-            pressed && styles.pressed,
-          ]}
-        >
-          <Text style={styles.avatarInitials}>{initials}</Text>
-        </Pressable>
+        <View style={styles.mastheadRight}>
+          <Pressable
+            onPress={() => setIsShareModalOpen(true)}
+            accessibilityLabel="Share Closet"
+            style={({ pressed }) => [
+              styles.sharePillBtn,
+              preferences.shareCloset?.enabled && styles.sharePillBtnActive,
+              pressed && styles.pressed,
+            ]}
+          >
+            <MaterialCommunityIcons
+              name="share-variant-outline"
+              size={14}
+              color={
+                preferences.shareCloset?.enabled
+                  ? colors.onPrimary
+                  : colors.onSurface
+              }
+            />
+            <Text
+              style={[
+                styles.sharePillText,
+                preferences.shareCloset?.enabled && styles.sharePillTextActive,
+              ]}
+            >
+              Share Closet
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => router.push('/(tabs)/profile')}
+            accessibilityLabel="Profile and settings"
+            style={({ pressed }) => [
+              styles.avatarButton,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Text style={styles.avatarInitials}>{initials}</Text>
+          </Pressable>
+        </View>
       </View>
 
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
+        scrollEnabled={!isDraggingCard}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -89,8 +165,9 @@ export default function HomeDashboardScreen() {
           </Text>
         </View>
 
-        {/* Physical Digital Wardrobe Cabinet (Primary Home Centerpiece) */}
+        {/* Physical Digital Wardrobe Cabinet (Shared with Cabinet Studio) */}
         <AtelierCabinet
+          design={preferences.cabinetDesign ?? DEFAULT_CABINET_DESIGN}
           mode={cabinetMode}
           activeFilter="all"
           items={items}
@@ -102,6 +179,12 @@ export default function HomeDashboardScreen() {
               params: defaultCategory ? { category: defaultCategory } : undefined,
             })
           }
+          onReorderItems={(orderedIds) => void reorderItemsByIds(orderedIds)}
+          onMoveItemToCompartment={(itemId, compartmentId) =>
+            void moveItemToCompartment(itemId, compartmentId)
+          }
+          onDragStateChange={setIsDraggingCard}
+          onOpenStudio={() => router.push('/cabinet-studio')}
           showCrownDoorToggle
         />
 
@@ -162,6 +245,11 @@ export default function HomeDashboardScreen() {
           )}
         </View>
       </ScrollView>
+
+      <ShareClosetModal
+        visible={isShareModalOpen}
+        onClose={() => setIsShareModalOpen(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -220,6 +308,34 @@ const styles = StyleSheet.create({
     borderColor: colors.oakWood,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  mastheadRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.gutterSm,
+  },
+  sharePillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: radius.full,
+    backgroundColor: colors.surfaceContainer,
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
+  },
+  sharePillBtnActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  sharePillText: {
+    ...typography.labelSm,
+    fontSize: 11,
+    color: colors.onSurface,
+  },
+  sharePillTextActive: {
+    color: colors.onPrimary,
   },
   avatarInitials: {
     ...typography.labelMd,

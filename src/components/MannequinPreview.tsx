@@ -567,15 +567,21 @@ function DraggableMannequinGarment({
         if (Math.abs(dx) > 2 || Math.abs(dy) > 2) {
           gestureRef.current.didMove = true;
         }
+        const minOffsetX = -baseLeft - width * 0.3;
+        const maxOffsetX = MANNEQUIN_ANCHORS.stageWidth - baseLeft - width * 0.7;
+        const minOffsetY = -baseTop - height * 0.25;
+        const maxOffsetY =
+          MANNEQUIN_ANCHORS.stageHeight - baseTop - height * 0.75;
+
         const nextX = clampNumber(
           gestureRef.current.startX + dx,
-          -115,
-          115
+          minOffsetX,
+          maxOffsetX
         );
         const nextY = clampNumber(
           gestureRef.current.startY + dy,
-          -125,
-          125
+          minOffsetY,
+          maxOffsetY
         );
         currentRef.current.x = nextX;
         currentRef.current.y = nextY;
@@ -583,7 +589,7 @@ function DraggableMannequinGarment({
         animY.setValue(nextY);
       }
     },
-    [animX, animY, animScale]
+    [animX, animY, animScale, baseLeft, baseTop, width, height]
   );
 
   const handleResponderFinish = useCallback(() => {

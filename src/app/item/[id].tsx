@@ -1,7 +1,7 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -17,7 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { FilterChip } from '@/components/FilterChip';
 import { useWardrobe } from '@/context/WardrobeContext';
 import { colors, radius, spacing, typography } from '@/theme/tokens';
-import { removeGarmentBackground } from '@/utils/backgroundRemoval';
+import { DEFAULT_CABINET_DESIGN } from '@/types/cabinetStudio';
 import {
   CABINET_SECTION_META,
   CabinetSection,
@@ -27,6 +27,9 @@ import {
   OCCASION_OPTIONS,
   SEASON_OPTIONS,
 } from '@/types/wardrobe';
+import { removeGarmentBackground } from '@/utils/backgroundRemoval';
+import { getCabinetPlacementOptions } from '@/utils/cabinetAssignment';
+import { sanitizeCabinetDesign } from '@/utils/cabinetLayout';
 
 export default function ClothingItemDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -34,6 +37,18 @@ export default function ClothingItemDetailScreen() {
     useWardrobe();
 
   const item = items.find((entry) => entry.id === id);
+
+  const activeCabinetDesign = useMemo(
+    () =>
+      sanitizeCabinetDesign(
+        preferences.cabinetDesign ?? DEFAULT_CABINET_DESIGN
+      ),
+    [preferences.cabinetDesign]
+  );
+  const placementOptions = useMemo(
+    () => getCabinetPlacementOptions(activeCabinetDesign),
+    [activeCabinetDesign]
+  );
 
   const [isEditing, setIsEditing] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
@@ -44,6 +59,9 @@ export default function ClothingItemDetailScreen() {
   );
   const [cabinetSection, setCabinetSection] = useState<CabinetSection>(
     item?.cabinetSection ?? 'hanging'
+  );
+  const [compartmentId, setCompartmentId] = useState<string | undefined>(
+    item?.compartmentId
   );
   const [primaryColor, setPrimaryColor] = useState(item?.primaryColor ?? '');
   const [seasons, setSeasons] = useState<string[]>(item?.seasons ?? []);
@@ -71,6 +89,7 @@ export default function ClothingItemDetailScreen() {
     setName(item.name);
     setCategory(item.category);
     setCabinetSection(item.cabinetSection);
+    setCompartmentId(item.compartmentId);
     setPrimaryColor(item.primaryColor);
     setSeasons(item.seasons);
     setOccasions(item.occasions);
@@ -146,6 +165,7 @@ export default function ClothingItemDetailScreen() {
       name: name.trim() || item.name,
       category,
       cabinetSection,
+      compartmentId,
       primaryColor: primaryColor.trim() || item.primaryColor,
       seasons,
       occasions,
@@ -265,7 +285,9 @@ export default function ClothingItemDetailScreen() {
               <View style={styles.titleBlock}>
                 <Text style={styles.itemTitle}>{item.name}</Text>
                 <Text style={styles.itemMeta}>
-                  {CABINET_SECTION_META[item.cabinetSection].label}
+                  {placementOptions.find(
+                    (opt) => opt.compartmentId === item.compartmentId
+                  )?.label ?? CABINET_SECTION_META[item.cabinetSection].label}
                   {item.primaryColor ? ` · ${item.primaryColor}` : ''}
                 </Text>
               </View>
@@ -403,16 +425,35 @@ export default function ClothingItemDetailScreen() {
               <View style={styles.fieldGroup}>
                 <Text style={styles.tagHeading}>CABINET PLACEMENT</Text>
                 <View style={styles.tagRow}>
-                  {(
-                    Object.keys(CABINET_SECTION_META) as CabinetSection[]
-                  ).map((sec) => (
-                    <FilterChip
-                      key={sec}
-                      label={CABINET_SECTION_META[sec].label}
-                      selected={cabinetSection === sec}
-                      onPress={() => setCabinetSection(sec)}
-                    />
-                  ))}
+                  {placementOptions.length > 0
+                    ? placementOptions.map((opt) => (
+                        <FilterChip
+                          key={opt.compartmentId}
+                          label={opt.label}
+                          selected={
+                            compartmentId
+                              ? compartmentId === opt.compartmentId
+                              : cabinetSection === opt.cabinetSection
+                          }
+                          onPress={() => {
+                            setCompartmentId(opt.compartmentId);
+                            setCabinetSection(opt.cabinetSection);
+                          }}
+                        />
+                      ))
+                    : (
+                        Object.keys(CABINET_SECTION_META) as CabinetSection[]
+                      ).map((sec) => (
+                        <FilterChip
+                          key={sec}
+                          label={CABINET_SECTION_META[sec].label}
+                          selected={cabinetSection === sec}
+                          onPress={() => {
+                            setCompartmentId(undefined);
+                            setCabinetSection(sec);
+                          }}
+                        />
+                      ))}
                 </View>
               </View>
 

@@ -159,21 +159,17 @@ export function getDropHintForItem(item: ClothingItem): string {
   const role = resolveGarmentLayerRole(item);
   switch (role) {
     case 'outerwear':
-      return 'Drop to layer Outerwear';
     case 'midlayer':
-      return isHoodieGarment(item)
-        ? 'Drop to layer Hoodie'
-        : 'Drop to layer Mid Layer';
     case 'innerwear':
       return item.category === 'Dresses'
-        ? 'Drop to add Dress'
-        : 'Drop to wear as Innerwear';
+        ? 'Drop to replace Dress'
+        : 'Drop to replace Top';
     case 'bottoms':
       return 'Drop to replace Bottoms';
     case 'footwear':
       return 'Drop to replace Footwear';
     case 'accessories':
-      return 'Drop to add Accessory';
+      return 'Drop to replace Accessory';
   }
 }
 

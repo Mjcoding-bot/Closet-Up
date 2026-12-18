@@ -98,6 +98,24 @@ function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
+function getReplacementSlot(
+  item: ClothingItem
+): 'top' | 'bottoms' | 'footwear' | 'accessories' {
+  const role = resolveGarmentLayerRole(item);
+  switch (role) {
+    case 'innerwear':
+    case 'midlayer':
+    case 'outerwear':
+      return 'top';
+    case 'bottoms':
+      return 'bottoms';
+    case 'footwear':
+      return 'footwear';
+    case 'accessories':
+      return 'accessories';
+  }
+}
+
 function createLayerId(): string {
   return `layer_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 }
@@ -293,12 +311,12 @@ export default function OutfitBuilderScreen() {
       return;
     }
 
-    const incomingRole = resolveGarmentLayerRole(item);
+    const incomingSlot = getReplacementSlot(item);
 
-    // Replace only within the same layer role (so innerwear & outerwear stack independently)
+    // Replace within the same anatomical body slot (e.g. swapping a tee for a hoodie replaces the top)
     let layerToReplace: OutfitLayer | undefined;
     if (preferSelectedSlotReplacement && selectedLayer && selectedItem) {
-      if (resolveGarmentLayerRole(selectedItem) === incomingRole) {
+      if (getReplacementSlot(selectedItem) === incomingSlot) {
         layerToReplace = selectedLayer;
       }
     }
@@ -307,7 +325,7 @@ export default function OutfitBuilderScreen() {
       layerToReplace = layers.find((l) => {
         const existingItem = itemsById[l.itemId];
         if (!existingItem) return false;
-        return resolveGarmentLayerRole(existingItem) === incomingRole;
+        return getReplacementSlot(existingItem) === incomingSlot;
       });
     }
 
@@ -318,7 +336,15 @@ export default function OutfitBuilderScreen() {
       const nextLayerId = layerToReplace.layerId;
       setLayers((prev) =>
         prev.map((l) =>
-          l.layerId === nextLayerId ? { ...l, itemId: item.id } : l
+          l.layerId === nextLayerId
+            ? {
+                ...l,
+                itemId: item.id,
+                mannequinOffsetX: 0,
+                mannequinOffsetY: 0,
+                mannequinScale: 1,
+              }
+            : l
         )
       );
       setSelectedLayerId(nextLayerId);

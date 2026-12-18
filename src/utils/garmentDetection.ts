@@ -21,13 +21,13 @@ const TOPS_PATTERN =
 const DRESS_PATTERN = /\b(dress|dresses|gowns?|jumpsuits?|rompers?)\b/i;
 
 const SHOES_PATTERN =
-  /\b(shoes?|sneakers?|loafers?|boots?|heels?|sandals?|flats?|mules?|slippers?|trainers?|kicks|slides?|clogs?)\b/i;
+  /\b(shoes?|sneakers?|loafers?|boots?|heels?|sandals?|flats?|mules?|slippers?|trainers?|kicks|slides?|clogs?|runners?|footwear|derby|oxfords?|new\s*balance|nb\s*\d+|jordans?|dunks?|sambas?|gazelles?|converse|vans|crocs|birkenstocks?|af1)\b/i;
 
 const BAGS_PATTERN =
-  /\b(bags?|totes?|purses?|handbags?|backpacks?|clutches?|crossbody|satchels?|pouches?)\b/i;
+  /\b(bags?|totes?|purses?|handbags?|backpacks?|clutches?|crossbody|satchels?|pouches?|duffels?|duffles?|messengers?|slings?|briefcases?|weekenders?|wallets?|cardholders?)\b/i;
 
 const ACCESSORIES_PATTERN =
-  /\b(belts?|hats?|caps?|beanies?|scarf|scarves|glasses|sunglasses|watches?|necklaces?|rings?|earrings?|bracelets?|gloves?|ties?)\b/i;
+  /\b(belts?|hats?|caps?|beanies?|scarf|scarves|glasses|sunglasses|eyewear|shades|watches?|necklaces?|chains?|pendants?|rings?|earrings?|bracelets?|gloves?|ties?|bandanas?|rolex|seiko|casio|omega|tissot|g-?shock)\b/i;
 
 /**
  * Infers garment category and cabinet rail (e.g., Pants -> Bottoms Rail,

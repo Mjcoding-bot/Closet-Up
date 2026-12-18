@@ -21,13 +21,13 @@ const TOPS_PATTERN =
 const DRESS_PATTERN = /\b(dress|dresses|gowns?|jumpsuits?|rompers?)\b/i;
 
 const SHOES_PATTERN =
-  /\b(shoes?|sneakers?|loafers?|boots?|heels?|sandals?|flats?|mules?|slippers?|trainers?|kicks|slides?|clogs?)\b/i;
+  /\b(shoes?|sneakers?|loafers?|boots?|heels?|sandals?|flats?|mules?|slippers?|trainers?|kicks|slides?|clogs?|runners?|footwear|derby|oxfords?|new\s*balance|nb\s*\d+|jordans?|dunks?|sambas?|gazelles?|converse|vans|crocs|birkenstocks?|af1)\b/i;
 
 const BAGS_PATTERN =
-  /\b(bags?|totes?|purses?|handbags?|backpacks?|clutches?|crossbody|satchels?|pouches?)\b/i;
+  /\b(bags?|totes?|purses?|handbags?|backpacks?|clutches?|crossbody|satchels?|pouches?|duffels?|duffles?|messengers?|slings?|briefcases?|weekenders?|wallets?|cardholders?)\b/i;
 
 const ACCESSORIES_PATTERN =
-  /\b(belts?|hats?|caps?|beanies?|scarf|scarves|glasses|sunglasses|watches?|necklaces?|rings?|earrings?|bracelets?|gloves?|ties?)\b/i;
+  /\b(belts?|hats?|caps?|beanies?|scarf|scarves|glasses|sunglasses|eyewear|shades|watches?|necklaces?|chains?|pendants?|rings?|earrings?|bracelets?|gloves?|ties?|bandanas?|rolex|seiko|casio|omega|tissot|g-?shock)\b/i;
 
 export function detectGarmentFromName(
   name: string
@@ -216,17 +216,90 @@ export async function detectGarmentFromCutout(
       return { category: 'Shoes', cabinetSection: 'shoes' };
     }
 
-    // 2. Pants / Trousers / Jeans / Shorts (solid waist at top + two distinct legs in lower half)
+    const topWidth = measureSpanWidth(0.06, 0.24);
+    const upperWidth = measureSpanWidth(0.22, 0.46);
+    const midWidth = measureSpanWidth(0.38, 0.62);
+    const lowerWidth = measureSpanWidth(0.62, 0.88);
+    const bottomWidth = measureSpanWidth(0.78, 0.96);
+
+    // 2. Side-profile or 3/4-angle shoes/sneakers (wide horizontal profile, full sole at bottom, narrower ankle at top)
+    // Checked BEFORE sunglasses so wide low-top sneakers (aspectRatio 2.0–2.8) are never misclassified as Accessories.
+    if (
+      aspectRatio >= 1.24 &&
+      aspectRatio <= 2.9 &&
+      lowerWidth >= 0.76 &&
+      topWidth < lowerWidth * 0.84
+    ) {
+      return { category: 'Shoes', cabinetSection: 'shoes' };
+    }
+
+    // 3. Sunglasses / wide eyewear (very wide & slim horizontal silhouette, top-heavy frame rather than bottom-heavy sole)
+    if (
+      aspectRatio >= 2.15 &&
+      lowerGapRatio < 0.35 &&
+      topWidth >= lowerWidth * 0.88
+    ) {
+      return { category: 'Accessories', cabinetSection: 'drawer' };
+    }
+
+    // 4. Bags / Totes / Handbags / Crossbody
+    // Either a hollow handle/strap loop at top OR narrow straps above a wide solid bag body
+    // (handles closed-loop tote straps whose inner background wasn't flood-filled).
+    let handleGapRows = 0;
+    let handleRows = 0;
+    const hy0 = minY + Math.floor(bh * 0.06);
+    const hy1 = minY + Math.floor(bh * 0.34);
+    for (let y = hy0; y <= hy1; y++) {
+      handleRows++;
+      if (rowHasCenterGap(y)) handleGapRows++;
+    }
+    const handleGapRatio = handleRows > 0 ? handleGapRows / handleRows : 0;
+    const hasHandleLoop =
+      handleGapRatio >= 0.22 &&
+      lowerGapRatio < 0.14 &&
+      lowerWidth >= 0.55 &&
+      aspectRatio >= 0.5 &&
+      aspectRatio <= 1.4;
+    const hasNarrowStrapsWideBody =
+      topWidth < midWidth * 0.72 &&
+      midWidth >= 0.75 &&
+      lowerWidth >= 0.55 &&
+      lowerGapRatio < 0.14 &&
+      aspectRatio >= 0.55 &&
+      aspectRatio <= 1.38;
+    if (hasHandleLoop || hasNarrowStrapsWideBody) {
+      return { category: 'Bags', cabinetSection: 'drawer' };
+    }
+
+    // 5. Watches / narrow vertical accessories (tall narrow silhouette, wider dial in middle, no leg split)
+    if (
+      aspectRatio <= 0.62 &&
+      lowerGapRatio < 0.15 &&
+      midWidth >= topWidth * 1.12 &&
+      midWidth >= bottomWidth * 1.12
+    ) {
+      return { category: 'Accessories', cabinetSection: 'drawer' };
+    }
+
+    // 5b. Compact wide accessories (caps, belts, clutches, eyewear that didn't hit shoe sole rule)
+    if (
+      aspectRatio >= 1.28 &&
+      aspectRatio < 2.15 &&
+      lowerGapRatio < 0.15 &&
+      topWidth >= lowerWidth * 0.8
+    ) {
+      return { category: 'Accessories', cabinetSection: 'drawer' };
+    }
+
+    // 6. Pants / Trousers / Jeans / Shorts (solid waist at top + two distinct legs in lower half)
     if (lowerGapRatio >= 0.32 && upperGapRatio < 0.25 && aspectRatio <= 0.92) {
       return { category: 'Bottoms', cabinetSection: 'shelves' };
     }
 
-    // 3. Shirts / Tees / Hoodies / Jackets (wider shoulders/sleeves + solid center torso)
-    const upperWidth = measureSpanWidth(0.22, 0.46);
-    const lowerWidth = measureSpanWidth(0.62, 0.88);
+    // 7. Shirts / Tees / Hoodies / Jackets (wider shoulders/sleeves + solid center torso)
     if (
       (upperWidth > lowerWidth * 1.1 && lowerGapRatio < 0.2) ||
-      (aspectRatio >= 0.78 && lowerGapRatio < 0.2)
+      (aspectRatio >= 0.78 && aspectRatio < 1.24 && lowerGapRatio < 0.2)
     ) {
       return { category: 'Tops', cabinetSection: 'hanging' };
     }
